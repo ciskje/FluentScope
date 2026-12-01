@@ -55,7 +55,7 @@ installer always matches the build with no manual sync.
 | USB standard | USB 1.1 / 2.0 / 3.0 / 3.1-3.2 (SuperSpeed, SuperSpeed+) |
 | Speed | Actual **negotiated** speed (1.5 Mbit/s … 20 Gbit/s) |
 | Hub / Port | Parent hub and port number |
-| Status | OK / unreadable hub (permissions) |
+| Status | OK / bottleneck warning (e.g. USB 3.x device limited to USB 2.0) / unreadable hub (permissions) |
 
 Rows are colored by speed: red = Low/Full-Speed, dark green = SuperSpeed+.
 
@@ -99,9 +99,14 @@ Same approach as Microsoft's official **usbview** application:
 2. `CreateFile` on each hub's interface.
 3. `IOCTL_USB_GET_HUB_INFORMATION_EX` → port count.
 4. For each port:
-   - `IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX` → device, VID/PID, speed (up to High-Speed);
-   - `IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX_V2` → SuperSpeed / SuperSpeed+ flags;
-   - `IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_DEVICE` → marketing name (iProduct string).
+   - `IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX` → device, VID/PID, speed (up to High-Speed),
+     plus active endpoint `wMaxPacketSize` cross-check (Bulk 1024 B = SuperSpeed);
+   - `IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX_V2` → SuperSpeed / SuperSpeed+ flags
+     (capable vs. actually operating);
+   - `IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_DEVICE` → marketing name (iProduct string)
+     and BOS descriptor (USB 3.x capabilities, SuperSpeed+ lane rate).
+   Cross-checking the three sources also detects bottlenecks: a USB 3.x-capable
+   device running at USB 2.0 speed is flagged in the Status column.
 
 Zero NuGet dependencies: only P/Invoke of `kernel32.dll` and `setupapi.dll`.
 

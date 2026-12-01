@@ -81,7 +81,7 @@
                     <DataGridTextColumn Header="USB standard" Binding="{Binding Standard}" Width="200" />
                     <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" SortMemberPath="SpeedMbps" Width="150" />
                     <DataGridTextColumn Header="Hub / Port" Binding="{Binding Location}" Width="*" MinWidth="180" />
-                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="160" />
+                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="260" />
                 </DataGrid.Columns>
             </DataGrid>
 

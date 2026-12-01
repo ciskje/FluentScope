@@ -158,20 +158,40 @@ public static class UsbEnumerator
 
     private static FluentScopeInfo? QueryPort(IntPtr h, int port, HubInfo hub)
     {
-        var v1 = QueryV1(h, port);
+        var v1 = QueryV1(h, port, out bool hasSuperSpeedBulkPipe);
         if (v1 is null || v1.Value.ConnectionStatus != UsbIoctl.DeviceConnected)
             return null;
         var conn = v1.Value;
 
         uint ssFlags = QueryV2Flags(h, port);
-        int? ssPlusGbps = null;
-        if ((ssFlags & UsbIoctl.FlagOperatingAtSuperSpeedPlusOrHigher) != 0)
-            ssPlusGbps = QuerySsPlusMaxGbps(h, port);
+
+        // Method 2 fallback (EP0 & Bulk endpoint packet size cross-check):
+        // Per USB 3.x spec, SuperSpeed devices always use bMaxPacketSize0 == 9 (2^9 = 512 bytes)
+        // and Bulk endpoints use wMaxPacketSize == 1024 bytes. If a hub driver does not support V2
+        // IOCTL (ssFlags == 0) but the active descriptors/pipes are SuperSpeed, promote ssFlags.
+        bool epIsSuperSpeed = conn.DeviceDescriptor.bMaxPacketSize0 == 9 || hasSuperSpeedBulkPipe;
+        if (ssFlags == 0 && epIsSuperSpeed)
+            ssFlags |= UsbIoctl.FlagOperatingAtSuperSpeedOrHigher;
+
+        // Method 3 (BOS descriptor capability inspection):
+        // Read BOS when operating at SuperSpeed+ or when the device is USB 2.1+ / SuperSpeed-capable,
+        // so we both know the exact SuperSpeed+ rate (10 vs 20 Gbit/s) and whether a USB 2.0 link
+        // is bottlenecking a USB 3.x device.
+        BosCapabilities bos = default;
+        if ((ssFlags & (UsbIoctl.FlagOperatingAtSuperSpeedPlusOrHigher
+                      | UsbIoctl.FlagSuperSpeedPlusCapableOrHigher
+                      | UsbIoctl.FlagSuperSpeedCapableOrHigher)) != 0
+            || conn.DeviceDescriptor.bcdUSB >= 0x0201)
+        {
+            bos = QueryBosCapabilities(h, port);
+        }
+
         string standard;
         string speed;
         int rank;
         double mbps;
-        (standard, speed, rank, mbps) = MapSpeed(conn.Speed, ssFlags, ssPlusGbps);
+        (standard, speed, rank, mbps) = MapSpeed(conn.Speed, ssFlags, bos.SsPlusMaxGbps);
+        string status = BuildBottleneckStatus(rank, ssFlags, bos);
 
         string? iProduct = QueryProductName(h, port, conn.DeviceDescriptor);
         string vendor = UsbIdDatabase.GetVendorOrDefault(conn.DeviceDescriptor.idVendor);
@@ -212,22 +232,43 @@ public static class UsbEnumerator
             SpeedRank = rank,
             SpeedMbps = mbps,
             Location = $"{hub.Name} — port {port}",
+            Status = status,
             Key = hub.InstanceId + ":" + port + ":" + conn.DeviceDescriptor.idVendor + ":" + conn.DeviceDescriptor.idProduct,
         };
     }
 
-    private static UsbNodeConnectionInformationEx? QueryV1(IntPtr h, int port)
+    private static UsbNodeConnectionInformationEx? QueryV1(IntPtr h, int port, out bool hasSuperSpeedBulkPipe)
     {
+        hasSuperSpeedBulkPipe = false;
         IntPtr buf = Marshal.AllocHGlobal(V1BufferSize);
         try
         {
+            for (int i = 0; i < V1BufferSize; i++)
+                Marshal.WriteByte(buf, i, 0);
             var v = new UsbNodeConnectionInformationEx { ConnectionIndex = (uint)port };
             Marshal.StructureToPtr(v, buf, false);
             bool ok = Kernel32.DeviceIoControl(h, UsbIoctl.IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX,
-                buf, (uint)V1BufferSize, buf, (uint)V1BufferSize, out _, IntPtr.Zero);
+                buf, (uint)V1BufferSize, buf, (uint)V1BufferSize, out uint returned, IntPtr.Zero);
             if (!ok)
                 return null;
-            return (UsbNodeConnectionInformationEx)Marshal.PtrToStructure(buf, typeof(UsbNodeConnectionInformationEx))!;
+            var info = (UsbNodeConnectionInformationEx)Marshal.PtrToStructure(buf, typeof(UsbNodeConnectionInformationEx))!;
+            int baseSize = Marshal.SizeOf<UsbNodeConnectionInformationEx>();
+            int pipeCount = (int)Math.Min(info.NumberOfOpenPipes, (uint)MaxPipes);
+            for (int p = 0; p < pipeCount; p++)
+            {
+                int pOff = baseSize + p * PipeInfoSize;
+                if (pOff + 7 > returned)
+                    break;
+                byte bmAttributes = Marshal.ReadByte(buf, pOff + 3);
+                ushort wMaxPacketSize = (ushort)Marshal.ReadInt16(buf, pOff + 4);
+                // Bulk transfer type (bits 1:0 == 2) with 1024-byte max packet is exclusively USB 3.x SuperSpeed.
+                if ((bmAttributes & 0x03) == 2 && wMaxPacketSize >= 1024)
+                {
+                    hasSuperSpeedBulkPipe = true;
+                    break;
+                }
+            }
+            return info;
         }
         finally
         {
@@ -343,14 +384,27 @@ public static class UsbEnumerator
         }
     }
 
+    private readonly record struct BosCapabilities(
+        bool SupportsSuperSpeed,
+        bool SupportsSuperSpeedPlus,
+        int? SsPlusMaxGbps);
+
     /// <summary>
-    /// Reads the device BOS descriptor and derives its declared maximum SuperSpeedPlus speed
-    /// (Sublink Speed Attribute mantissa, in Gbit/s). Returns 10, 20 or null.
-    /// The actual negotiated speed is min(deviceMax, portMax): if the device declares at most
-    /// 10 Gbit/s (Gen2x1, the most common case) and is operating at SuperSpeed+, it is running
-    /// at exactly 10 Gbit/s. If it declares 20 (Gen2x2), the actual rate also depends on the port.
+    /// Reads the device BOS descriptor and derives:
+    /// - whether the device declares USB 3.0 SuperSpeed capability (type 16, subtype 3);
+    /// - whether the device declares USB 3.1/3.2 SuperSpeedPlus capability (type 16, subtype 10),
+    ///   plus its maximum aggregate lane rate in Gbit/s (10 for Gen2x1, 20 for Gen2x2).
+    /// Per USB 3.2 spec §9.6.2.5:
+    ///   bmAttributes[4:0] = SSAC (Sublink Speed Attribute Count - 1)
+    ///   wFunctionalitySupport[11:8] = min Rx lane count, [15:12] = min Tx lane count
+    ///   Sublink Speed Attribute (32-bit):
+    ///     bits 3:0  = SSID
+    ///     bits 5:4  = LSE (0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps)
+    ///     bits 7:6  = ST (0 = Symmetric Rx, 1 = Asymmetric Rx, 2 = Symmetric Tx, 3 = Asymmetric Tx)
+    ///     bits 15:14 = LP (1 = SuperSpeedPlus)
+    ///     bits 31:16 = Mantissa
     /// </summary>
-    private static int? QuerySsPlusMaxGbps(IntPtr h, int port)
+    private static BosCapabilities QueryBosCapabilities(IntPtr h, int port)
     {
         const int HS = UsbDescriptorRequest.HeaderSize;
         const int DS = 1024;
@@ -371,17 +425,20 @@ public static class UsbEnumerator
             bool ok = Kernel32.DeviceIoControl(h, UsbIoctl.IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_DEVICE,
                 buf, (uint)bufSize, buf, (uint)bufSize, out uint returned, IntPtr.Zero);
             if (!ok || returned < (uint)(HS + 5))
-                return null;
+                return default;
             if (Marshal.ReadByte(buf, HS + 1) != 15) // bDescriptorType != BOS
-                return null;
+                return default;
             int total = Marshal.ReadInt16(buf, HS + 2);
             int ncaps = Marshal.ReadByte(buf, HS + 4);
             if (total <= 5 || total > DS || ncaps <= 0 || ncaps > 32)
-                return null;
+                return default;
             int end = HS + Math.Min(total, (int)returned);
             int off = HS + 5;
-            int maxMantissa = 0;
-            bool foundSsPlus = false;
+            bool supportsSs = false;
+            bool supportsSsPlus = false;
+            int maxGbps = 0;
+            int maxLanes = 1;
+
             for (int i = 0; i < ncaps && off + 3 <= end; i++)
             {
                 int cl = Marshal.ReadByte(buf, off);
@@ -389,30 +446,80 @@ public static class UsbEnumerator
                     break;
                 int ct = Marshal.ReadByte(buf, off + 1);
                 int st = Marshal.ReadByte(buf, off + 2);
-                if (ct == 16 && st == 10) // SuperSpeedPlus Device Capability
+                if (ct == 16 && st == 3 && cl >= 10) // USB 3.0 SuperSpeed USB Device Capability
                 {
-                    foundSsPlus = true;
-                    int ssac = Marshal.ReadByte(buf, off + 4) & 0xF;
-                    int n = Math.Max(ssac, (cl - 12) / 4);
-                    if (n > 8)
-                        n = 8;
+                    ushort speedsSupported = (ushort)Marshal.ReadInt16(buf, off + 4);
+                    if ((speedsSupported & 0x08) != 0) // bit 3 = 5 Gbps SuperSpeed supported
+                        supportsSs = true;
+                }
+                else if (ct == 16 && st == 10 && cl >= 12) // SuperSpeedPlus USB Device Capability
+                {
+                    supportsSs = true;
+                    supportsSsPlus = true;
+                    int ssac = (Marshal.ReadByte(buf, off + 4) & 0x1F) + 1;
+                    ushort funcSupport = (ushort)Marshal.ReadInt16(buf, off + 8);
+                    int minRxLanes = (funcSupport >> 8) & 0x0F;
+                    int minTxLanes = (funcSupport >> 12) & 0x0F;
+                    if (Math.Max(minRxLanes, minTxLanes) >= 2)
+                        maxLanes = 2;
+
+                    int n = Math.Min(ssac, (cl - 12) / 4);
+                    if (n > 16)
+                        n = 16;
                     for (int j = 0; j < n && off + 12 + 4 * (j + 1) <= off + cl; j++)
                     {
-                        int mantissa = Marshal.ReadInt16(buf, off + 12 + 4 * j + 2);
-                        if (mantissa > maxMantissa)
-                            maxMantissa = mantissa;
+                        uint attr = (uint)Marshal.ReadInt32(buf, off + 12 + 4 * j);
+                        int lse = (int)((attr >> 4) & 0x03);
+                        int mantissa = (int)((attr >> 16) & 0xFFFF);
+                        int gbps = lse switch
+                        {
+                            3 => mantissa,
+                            2 => mantissa / 1000,
+                            _ => 0,
+                        };
+                        if (gbps > maxGbps)
+                            maxGbps = gbps;
                     }
                 }
                 off += cl;
             }
-            if (!foundSsPlus)
-                return null;
-            return maxMantissa >= 20 ? 20 : 10;
+
+            int? ssPlusGbps = null;
+            if (supportsSsPlus)
+            {
+                int aggregate = Math.Max(maxGbps, 10) * maxLanes;
+                ssPlusGbps = aggregate >= 20 ? 20 : 10;
+            }
+            return new BosCapabilities(supportsSs, supportsSsPlus, ssPlusGbps);
         }
         finally
         {
             Marshal.FreeHGlobal(buf);
         }
+    }
+
+    /// <summary>
+    /// Detects when a USB 3.x capable device is running below its maximum capability
+    /// (for example a SuperSpeed device connected via a USB 2.0 cable or USB 2.0 port).
+    /// </summary>
+    private static string BuildBottleneckStatus(int currentRank, uint ssFlags, BosCapabilities bos)
+    {
+        bool capableSsPlus = (ssFlags & UsbIoctl.FlagSuperSpeedPlusCapableOrHigher) != 0 || bos.SupportsSuperSpeedPlus;
+        bool capableSs = capableSsPlus || (ssFlags & UsbIoctl.FlagSuperSpeedCapableOrHigher) != 0 || bos.SupportsSuperSpeed;
+
+        if (currentRank <= 2 && capableSsPlus)
+        {
+            string maxRate = bos.SsPlusMaxGbps == 20 ? "20 Gbit/s" : "10 Gbit/s";
+            return $"Limited to USB 2.0 (supports USB 3.2 {maxRate})";
+        }
+        if (currentRank <= 2 && capableSs)
+            return "Limited to USB 2.0 (supports USB 3.0 5 Gbit/s)";
+        if (currentRank == 3 && capableSsPlus)
+        {
+            string maxRate = bos.SsPlusMaxGbps == 20 ? "20 Gbit/s" : "10 Gbit/s";
+            return $"Limited to 5 Gbit/s (supports USB 3.2 {maxRate})";
+        }
+        return "OK";
     }
 
     /// <summary>
