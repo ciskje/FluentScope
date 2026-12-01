@@ -55,7 +55,7 @@ installer always matches the build with no manual sync.
 | USB standard | USB 1.1 / 2.0 / 3.0 / 3.1-3.2 (SuperSpeed, SuperSpeed+) |
 | Speed | Actual **negotiated** speed (1.5 Mbit/s … 20 Gbit/s) |
 | Hub / Port | Parent hub and port number |
-| Status | OK / bottleneck warning (e.g. USB 3.x device limited to USB 2.0) / unreadable hub (permissions) |
+| Status | OK / bottleneck warning (USB 3.x hardware limited to a slower link) / firmware-only USB 3.x claim on a USB 2.0 link (likely USB 2.0 hardware) / unreadable hub (permissions) |
 
 Rows are colored by speed: red = Low/Full-Speed, dark green = SuperSpeed+.
 
@@ -106,7 +106,12 @@ Same approach as Microsoft's official **usbview** application:
    - `IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_DEVICE` → marketing name (iProduct string)
      and BOS descriptor (USB 3.x capabilities, SuperSpeed+ lane rate).
    Cross-checking the three sources also detects bottlenecks: a USB 3.x-capable
-   device running at USB 2.0 speed is flagged in the Status column.
+   device running at USB 2.0 speed is flagged in the Status column. To avoid
+   false alarms (devices whose firmware claims SuperSpeed in BOS while the
+   hardware is USB 2.0-only, e.g. Insta360 GO Ultra), the strong "Limited to ..."
+   warning requires corroboration from the device descriptor itself
+   (`bcdUSB >= 0x0300` or `bMaxPacketSize0 == 9`, which describe the hardware,
+   not the link); otherwise a hedged firmware-only message is shown.
 
 Zero NuGet dependencies: only P/Invoke of `kernel32.dll` and `setupapi.dll`.
 

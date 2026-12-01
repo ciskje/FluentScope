@@ -191,7 +191,7 @@ public static class UsbEnumerator
         int rank;
         double mbps;
         (standard, speed, rank, mbps) = MapSpeed(conn.Speed, ssFlags, bos.SsPlusMaxGbps);
-        string status = BuildBottleneckStatus(rank, ssFlags, bos);
+        string status = BuildBottleneckStatus(rank, ssFlags, bos, conn.DeviceDescriptor);
 
         string? iProduct = QueryProductName(h, port, conn.DeviceDescriptor);
         string vendor = UsbIdDatabase.GetVendorOrDefault(conn.DeviceDescriptor.idVendor);
@@ -501,23 +501,43 @@ public static class UsbEnumerator
     /// <summary>
     /// Detects when a USB 3.x capable device is running below its maximum capability
     /// (for example a SuperSpeed device connected via a USB 2.0 cable or USB 2.0 port).
+    /// To avoid false alarms (e.g. devices whose firmware declares SuperSpeed capability
+    /// in BOS while the hardware is USB 2.0-only, like the Insta360 GO Ultra), the strong
+    /// "Limited to ..." warning is only emitted when the device descriptor itself
+    /// corroborates SuperSpeed hardware: genuine USB 3.x devices always report
+    /// bcdUSB >= 0x0300 and bMaxPacketSize0 == 9 (2^9 = 512 bytes), since those describe
+    /// the hardware, not the current link. Otherwise a hedged message is shown.
     /// </summary>
-    private static string BuildBottleneckStatus(int currentRank, uint ssFlags, BosCapabilities bos)
+    private static string BuildBottleneckStatus(int currentRank, uint ssFlags, BosCapabilities bos, UsbDeviceDescriptor desc)
     {
         bool capableSsPlus = (ssFlags & UsbIoctl.FlagSuperSpeedPlusCapableOrHigher) != 0 || bos.SupportsSuperSpeedPlus;
         bool capableSs = capableSsPlus || (ssFlags & UsbIoctl.FlagSuperSpeedCapableOrHigher) != 0 || bos.SupportsSuperSpeed;
 
+        if (!capableSs)
+            return "OK";
+
+        // Genuine SuperSpeed hardware always declares bcdUSB >= 0x0300 and EP0 == 9.
+        bool hardwareCorroboratesSs = desc.bcdUSB >= 0x0300 || desc.bMaxPacketSize0 == 9;
+
         if (currentRank <= 2 && capableSsPlus)
         {
             string maxRate = bos.SsPlusMaxGbps == 20 ? "20 Gbit/s" : "10 Gbit/s";
-            return $"Limited to USB 2.0 (supports USB 3.2 {maxRate})";
+            if (hardwareCorroboratesSs)
+                return $"Limited to USB 2.0 (supports USB 3.2 {maxRate})";
+            return $"USB 2.0 link; USB 3.2 {maxRate} only in firmware (likely USB 2.0 hardware)";
         }
         if (currentRank <= 2 && capableSs)
-            return "Limited to USB 2.0 (supports USB 3.0 5 Gbit/s)";
+        {
+            if (hardwareCorroboratesSs)
+                return "Limited to USB 2.0 (supports USB 3.0 5 Gbit/s)";
+            return "USB 2.0 link; USB 3.0 only in firmware (likely USB 2.0 hardware)";
+        }
         if (currentRank == 3 && capableSsPlus)
         {
             string maxRate = bos.SsPlusMaxGbps == 20 ? "20 Gbit/s" : "10 Gbit/s";
-            return $"Limited to 5 Gbit/s (supports USB 3.2 {maxRate})";
+            if (hardwareCorroboratesSs)
+                return $"Limited to 5 Gbit/s (supports USB 3.2 {maxRate})";
+            return $"5 Gbit/s link; USB 3.2 {maxRate} only in firmware (check device specs)";
         }
         return "OK";
     }

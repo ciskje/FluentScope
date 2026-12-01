@@ -15,7 +15,7 @@
     <Copyright>© Francesco Ferrara — www.elenafrancesco.org</Copyright>
     <!-- Manual X.Y.Z version (Z = bugfix/tweak, Y = new feature, X = upheaval).
          Bumped only on releases; docs/refactor/build never change it. -->
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Description>Shows at which speed and USB standard the machine's USB devices are connected (snapshot + live mode).</Description>
   </PropertyGroup>
 
