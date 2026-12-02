@@ -42,7 +42,7 @@ VersionInfoVersion={#AppVersion}
 VersionInfoProductName=FluentScope
 VersionInfoCompany=Francesco Ferrara
 VersionInfoDescription=FluentScope setup
-SetupIconFile=..\icon.ico
+SetupIconFile=..\src\icon.ico
 UninstallDisplayIcon={app}\FluentScope.exe
 
 [Languages]

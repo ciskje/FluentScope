@@ -31,7 +31,7 @@ $header = @(
     '# Source: http://www.linux-usb.org/usb.ids',
     "# Upstream-Version: $version",
     "# Upstream-Date: $vdate",
-    "# Generated: $(Get-Date -Format yyyy-MM-dd) (see tools/Update-UsbIds.ps1 to refresh)."
+    "# Generated: $(Get-Date -Format yyyy-MM-dd) (see src/tools/Update-UsbIds.ps1 to refresh)."
 )
 $out = $header + $kept
 [IO.File]::WriteAllLines($dst, $out, [Text.UTF8Encoding]::new($false))

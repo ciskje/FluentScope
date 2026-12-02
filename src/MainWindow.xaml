@@ -95,7 +95,13 @@
                     <DataGridTextColumn Header="USB standard" Binding="{Binding Standard}" Width="200" />
                     <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" SortMemberPath="SpeedMbps" Width="150" />
                     <DataGridTextColumn Header="Hub / Port" Binding="{Binding Location}" Width="*" MinWidth="180" />
-                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="260" />
+                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="260">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="ToolTip" Value="{Binding Status}" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
                 </DataGrid.Columns>
             </DataGrid>
 

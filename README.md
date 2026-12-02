@@ -18,8 +18,8 @@ See the [Releases](https://github.com/ciskje/FluentScope/releases) page →
 ## Run
 
 ```bash
-dotnet run --project FluentScope.csproj          # development start (or debug.bat)
-dotnet publish FluentScope.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish   # release build (or publish.bat)
+dotnet run --project src/FluentScope.csproj          # development start (or debug.bat)
+dotnet publish src/FluentScope.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish   # release build (or publish.bat)
 ```
 
 ## Installer (setup)
@@ -50,7 +50,7 @@ installer always matches the build with no manual sync.
 | Column | Meaning |
 |---|---|
 | Device | Marketing name (USB string descriptor), enriched with the PID database name when both exist and differ |
-| Marca | Vendor brand from the offline VID database (`Data\usb.ids`, trimmed from linux-usb.org `usb.ids`) |
+| Marca | Vendor brand from the offline VID database (`src\Data\usb.ids`, trimmed from linux-usb.org `usb.ids`) |
 | VID / PID | Vendor/Product ID from the device descriptor |
 | USB standard | USB 1.1 / 2.0 / 3.0 / 3.1-3.2 (SuperSpeed, SuperSpeed+) |
 | Speed | Actual **negotiated** speed (1.5 Mbit/s … 20 Gbit/s) |
@@ -74,14 +74,14 @@ connected/disconnected device, writes a row to the **Event log** and appends to
 
 ## VID/PID database (marca)
 
-`Data\usb.ids` is an offline database trimmed from linux-usb.org `usb.ids`
+`src\Data\usb.ids` is an offline database trimmed from linux-usb.org `usb.ids`
 (3.427 vendors, ~20.500 devices): vendor lines + device lines only
 (comments, C and interface lines removed), embedded in the exe.
 Every known VID resolves to the **Marca** column; every known VID/PID
 enriches the **Device** column (used as fallback when the device reports
 no `iProduct` string, appended as `Name (db name)` when both exist
 and differ). Unknown IDs keep the previous behavior.
-Run `tools\Update-UsbIds.ps1` to refresh it from upstream, then rebuild.
+Run `src\tools\Update-UsbIds.ps1` to refresh it from upstream, then rebuild.
 
 ## Menu
 
