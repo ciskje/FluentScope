@@ -14,9 +14,8 @@
         <TextBlock x:Name="AboutTechText" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="#555"
                    Text="Microsoft usbview-style enumeration (SetupAPI + IOCTLs on hubs), zero NuGet dependencies." />
         <TextBlock x:Name="AboutDevText" Margin="0,12,0,0" FontWeight="SemiBold" Text="Sviluppato da Francesco Ferrara" />
-        <TextBlock x:Name="AboutRoleText" Foreground="#555" Text="Tecnico del Computer — Demonte (CN) · P.IVA 03371270046" />
         <TextBlock Margin="0,2,0,0">
-            <Hyperlink NavigateUri="https://www.elenafrancesco.org" RequestNavigate="SiteLink_Navigate">www.elenafrancesco.org</Hyperlink>
+            <Hyperlink NavigateUri="mailto:occhiobello@gmail.com" RequestNavigate="SiteLink_Navigate">occhiobello@gmail.com</Hyperlink>
         </TextBlock>
         <Button Content="OK" Width="90" HorizontalAlignment="Right"
                 Margin="0,14,0,0" IsDefault="True" Click="Ok_Click" />

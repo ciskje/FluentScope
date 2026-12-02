@@ -14,7 +14,6 @@ public partial class AboutWindow : Window
         AboutDescText.Text = Localization.Get("AboutDesc");
         AboutTechText.Text = Localization.Get("AboutTech");
         AboutDevText.Text = Localization.Get("AboutDev");
-        AboutRoleText.Text = Localization.Get("AboutRole");
         var v = Assembly.GetExecutingAssembly().GetName().Version;
         VersionText.Text = $"Version {v?.ToString() ?? "?"} — .NET {Environment.Version}";
     }
