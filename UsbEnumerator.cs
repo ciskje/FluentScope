@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System;
+using FluentScope;
 using FluentScope.Natives;
 
 namespace FluentScope.Usb;
@@ -36,7 +37,7 @@ public static class UsbEnumerator
                     Location = hub.Name,
                     Standard = "—",
                     SpeedText = "—",
-                    Status = "Speed unavailable (permissions?)",
+                    Status = Localization.Get("StatusNoSpeed"),
                     Available = false,
                     Key = "hub-unreadable:" + hub.InstanceId,
                 });
@@ -523,23 +524,23 @@ public static class UsbEnumerator
         {
             string maxRate = bos.SsPlusMaxGbps == 20 ? "20 Gbit/s" : "10 Gbit/s";
             if (hardwareCorroboratesSs)
-                return $"Limited to USB 2.0 (supports USB 3.2 {maxRate})";
-            return $"USB 2.0 link; USB 3.2 {maxRate} only in firmware (likely USB 2.0 hardware)";
+                return Localization.Get("BottleneckSs20", maxRate);
+            return Localization.Get("FirmwareOnlySsPlus20", maxRate);
         }
         if (currentRank <= 2 && capableSs)
         {
             if (hardwareCorroboratesSs)
-                return "Limited to USB 2.0 (supports USB 3.0 5 Gbit/s)";
-            return "USB 2.0 link; USB 3.0 only in firmware (likely USB 2.0 hardware)";
+                return Localization.Get("BottleneckSs");
+            return Localization.Get("FirmwareOnlySs20");
         }
         if (currentRank == 3 && capableSsPlus)
         {
             string maxRate = bos.SsPlusMaxGbps == 20 ? "20 Gbit/s" : "10 Gbit/s";
             if (hardwareCorroboratesSs)
-                return $"Limited to 5 Gbit/s (supports USB 3.2 {maxRate})";
-            return $"5 Gbit/s link; USB 3.2 {maxRate} only in firmware (check device specs)";
+                return Localization.Get("BottleneckSsPlus", maxRate);
+            return Localization.Get("FirmwareOnlySsPlus5", maxRate);
         }
-        return "OK";
+        return Localization.Get("StatusOk");
     }
 
     /// <summary>

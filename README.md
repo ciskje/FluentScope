@@ -85,10 +85,23 @@ Run `tools\Update-UsbIds.ps1` to refresh it from upstream, then rebuild.
 
 ## Menu
 
+- **File**: Refresh (`Ctrl+R`), Export HTML report, Exit.
+- **Language**: English, Français, Italiano, Deutsch, Español (EFIGS).
+- **View**: Live mode (same as the checkbox), Always on top.
+- **Help**: Check for updates (opens the GitHub Releases page), About FluentScope.
 - **File → Export HTML report**: saves the device table to an `.html` file
   (title, date/time, computer, per-standard summary, rows colored as in the window).
 - **File → Exit**: closes the program.
 - **? → About FluentScope**: program version and description.
+
+## Language (EFIGS)
+
+The whole interface (menus, labels, columns, status bar, device Status,
+event log, HTML report, About window) is available in English, French,
+Italian, German and Spanish: switch it from the **Language** menu.
+On first run the system language is used when it is one of the five,
+otherwise English. The choice (plus Always on top) is remembered in
+`%LOCALAPPDATA%\FluentScope\settings.cfg`.
 
 ## How it works (technical detail)
 

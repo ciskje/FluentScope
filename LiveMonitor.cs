@@ -1,3 +1,5 @@
+using FluentScope;
+
 namespace FluentScope.Live;
 
 /// <summary>
@@ -17,11 +19,11 @@ public sealed class LiveMonitor
 
         foreach (var d in current)
             if (!_last.ContainsKey(d.Key) && d.Available)
-                events.Add(new UsbEventInfo(now, "Connected", d));
+                events.Add(new UsbEventInfo(now, Localization.Get("EventConnected"), d));
 
         foreach (var kv in _last)
             if (!currentKeys.Contains(kv.Key))
-                events.Add(new UsbEventInfo(now, "Disconnected", kv.Value));
+                events.Add(new UsbEventInfo(now, Localization.Get("EventDisconnected"), kv.Value));
 
         _last.Clear();
         foreach (var d in current)

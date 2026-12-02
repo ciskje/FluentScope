@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,22 +14,75 @@ namespace FluentScope;
 
 public partial class MainWindow : Window
 {
+    private static readonly RoutedUICommand RefreshCommand = new("Refresh", "Refresh", typeof(MainWindow));
+
     private readonly ObservableCollection<FluentScopeInfo> _devices = new();
     private readonly ObservableCollection<UsbEventInfo> _events = new();
     private readonly LiveMonitor _monitor = new();
     private readonly DispatcherTimer _timer;
     private bool _refreshing;
+    private bool _syncingLiveCheck;
 
     public MainWindow()
     {
+        AppSettings.Load();
+
         InitializeComponent();
         DevicesGrid.ItemsSource = _devices;
         EventsGrid.ItemsSource = _events;
 
+        Topmost = AppSettings.AlwaysOnTop;
+
+        InputBindings.Add(new KeyBinding(RefreshCommand, new KeyGesture(Key.R, ModifierKeys.Control)));
+        CommandBindings.Add(new CommandBinding(RefreshCommand, async (_, _) => await RefreshAsync(logEvents: false)));
+
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _timer.Tick += async (_, _) => await RefreshAsync(logEvents: true);
 
+        ApplyLanguage();
+
         Loaded += async (_, _) => await RefreshAsync(logEvents: false);
+    }
+
+    /// <summary>Applies the current language to every menu, label, column and button.</summary>
+    private void ApplyLanguage()
+    {
+        FileMenu.Header = Localization.Get("MenuFile");
+        RefreshMenuItem.Header = Localization.Get("MenuRefresh");
+        ExportHtmlMenuItem.Header = Localization.Get("MenuExportHtml");
+        ExitMenuItem.Header = Localization.Get("MenuExit");
+        LanguageMenu.Header = Localization.Get("MenuLanguage");
+        ViewMenu.Header = Localization.Get("MenuView");
+        LiveModeMenuItem.Header = Localization.Get("MenuLiveMode");
+        AlwaysOnTopMenuItem.Header = Localization.Get("MenuAlwaysOnTop");
+        HelpMenu.Header = Localization.Get("MenuHelp");
+        CheckUpdatesMenuItem.Header = Localization.Get("MenuCheckUpdates");
+        AboutMenuItem.Header = Localization.Get("MenuAbout");
+
+        RefreshButton.Content = Localization.Get("MenuRefresh");
+        LiveCheck.Content = Localization.Get("ChkLive");
+        DevicesLabel.Text = Localization.Get("LblDevices");
+        EventsLabel.Text = Localization.Get("LblEvents");
+
+        SetHeaders(DevicesGrid, "ColDevice", "ColVendor", "ColVidPid", "ColStandard", "ColSpeed", "ColLocation", "ColStatus");
+        SetHeaders(EventsGrid, "ColTime", "ColEvent", "ColDevice", "ColVendor", "ColStandard", "ColSpeed");
+
+        LangEnMenuItem.IsChecked = AppSettings.Lang == AppLang.En;
+        LangFrMenuItem.IsChecked = AppSettings.Lang == AppLang.Fr;
+        LangItMenuItem.IsChecked = AppSettings.Lang == AppLang.It;
+        LangDeMenuItem.IsChecked = AppSettings.Lang == AppLang.De;
+        LangEsMenuItem.IsChecked = AppSettings.Lang == AppLang.Es;
+        LiveModeMenuItem.IsChecked = LiveCheck.IsChecked == true;
+        AlwaysOnTopMenuItem.IsChecked = Topmost;
+
+        if (!_refreshing)
+            StatusText.Text = Localization.Get("StatusReady");
+    }
+
+    private static void SetHeaders(DataGrid grid, params string[] keys)
+    {
+        for (int i = 0; i < keys.Length && i < grid.Columns.Count; i++)
+            grid.Columns[i].Header = Localization.Get(keys[i]);
     }
 
     private async Task RefreshAsync(bool logEvents)
@@ -37,7 +91,7 @@ public partial class MainWindow : Window
             return;
         _refreshing = true;
         RefreshButton.IsEnabled = false;
-        StatusText.Text = "Reading USB devices…";
+        StatusText.Text = Localization.Get("StatusReading");
 
         try
         {
@@ -67,12 +121,12 @@ public partial class MainWindow : Window
 
             int unreadable = current.Count(d => !d.Available);
             StatusText.Text = unreadable > 0
-                ? $"{_devices.Count} rows. {unreadable} unreadable hubs: if devices are missing, run the program as administrator."
-                : $"{_devices.Count} USB devices read successfully.";
+                ? Localization.Get("StatusUnreadable", _devices.Count, unreadable)
+                : Localization.Get("StatusDone", _devices.Count);
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Error: " + ex.Message;
+            StatusText.Text = Localization.Get("StatusError", ex.Message);
         }
         finally
         {
@@ -93,11 +147,11 @@ public partial class MainWindow : Window
         try
         {
             File.WriteAllText(dlg.FileName, HtmlReport.Build(_devices, DateTime.Now));
-            StatusText.Text = $"HTML report saved to {dlg.FileName}";
+            StatusText.Text = Localization.Get("StatusHtmlSaved", dlg.FileName);
         }
         catch (Exception ex)
         {
-            StatusText.Text = "HTML save error: " + ex.Message;
+            StatusText.Text = Localization.Get("StatusHtmlError", ex.Message);
         }
     }
 
@@ -106,15 +160,74 @@ public partial class MainWindow : Window
     private void About_Click(object sender, RoutedEventArgs e)
         => new AboutWindow { Owner = this }.ShowDialog();
 
+    private void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://github.com/ciskje/FluentScope/releases") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = Localization.Get("StatusError", ex.Message);
+        }
+    }
+
     private async void RefreshButton_Click(object sender, RoutedEventArgs e)
         => await RefreshAsync(logEvents: false);
 
+    private async void RefreshMenu_Click(object sender, RoutedEventArgs e)
+        => await RefreshAsync(logEvents: false);
+
+    private async void LanguageMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem item || item.Tag is not string tag)
+            return;
+        AppSettings.Lang = tag.ToLowerInvariant() switch
+        {
+            "fr" => AppLang.Fr,
+            "it" => AppLang.It,
+            "de" => AppLang.De,
+            "es" => AppLang.Es,
+            _ => AppLang.En,
+        };
+        AppSettings.Save();
+        ApplyLanguage();
+        // Re-enumerate so device Status and column data use the new language.
+        // No event logging: language switch must not fake connections.
+        await RefreshAsync(logEvents: false);
+    }
+
     private void LiveCheck_Changed(object sender, RoutedEventArgs e)
     {
-        if (LiveCheck.IsChecked == true)
+        if (sender is not CheckBox box)
+            return;
+        if (box.IsChecked == true)
             _timer.Start();
         else
             _timer.Stop();
+
+        if (!_syncingLiveCheck)
+            LiveModeMenuItem.IsChecked = box.IsChecked == true;
+    }
+
+    private void LiveModeMenu_Click(object sender, RoutedEventArgs e)
+    {
+        _syncingLiveCheck = true;
+        try
+        {
+            LiveCheck.IsChecked = LiveModeMenuItem.IsChecked;
+        }
+        finally
+        {
+            _syncingLiveCheck = false;
+        }
+    }
+
+    private void AlwaysOnTopMenu_Click(object sender, RoutedEventArgs e)
+    {
+        Topmost = AlwaysOnTopMenuItem.IsChecked;
+        AppSettings.AlwaysOnTop = Topmost;
+        AppSettings.Save();
     }
 
     /// <summary>
@@ -138,11 +251,11 @@ public partial class MainWindow : Window
         try
         {
             Clipboard.SetText(text);
-            StatusText.Text = "Row copied to clipboard.";
+            StatusText.Text = Localization.Get("StatusRowCopied");
         }
         catch
         {
-            StatusText.Text = "Copy failed: clipboard busy, try again.";
+            StatusText.Text = Localization.Get("StatusCopyFailed");
         }
     }
 

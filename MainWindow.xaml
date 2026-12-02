@@ -33,13 +33,27 @@
 
     <DockPanel>
         <Menu DockPanel.Dock="Top">
-            <MenuItem Header="_File">
-                <MenuItem Header="Export _HTML report…" Click="ExportHtml_Click" />
+            <MenuItem x:Name="FileMenu" Header="File">
+                <MenuItem x:Name="RefreshMenuItem" Header="Refresh" InputGestureText="Ctrl+R" Click="RefreshMenu_Click" />
+                <MenuItem x:Name="ExportHtmlMenuItem" Header="Export HTML report…" Click="ExportHtml_Click" />
                 <Separator />
-                <MenuItem Header="E_xit" Click="Exit_Click" />
+                <MenuItem x:Name="ExitMenuItem" Header="Exit" Click="Exit_Click" />
             </MenuItem>
-            <MenuItem Header="?">
-                <MenuItem Header="_About FluentScope…" Click="About_Click" />
+            <MenuItem x:Name="LanguageMenu" Header="Language">
+                <MenuItem x:Name="LangEnMenuItem" Header="English" Tag="En" IsCheckable="True" Click="LanguageMenu_Click" />
+                <MenuItem x:Name="LangFrMenuItem" Header="Français" Tag="Fr" IsCheckable="True" Click="LanguageMenu_Click" />
+                <MenuItem x:Name="LangItMenuItem" Header="Italiano" Tag="It" IsCheckable="True" Click="LanguageMenu_Click" />
+                <MenuItem x:Name="LangDeMenuItem" Header="Deutsch" Tag="De" IsCheckable="True" Click="LanguageMenu_Click" />
+                <MenuItem x:Name="LangEsMenuItem" Header="Español" Tag="Es" IsCheckable="True" Click="LanguageMenu_Click" />
+            </MenuItem>
+            <MenuItem x:Name="ViewMenu" Header="View">
+                <MenuItem x:Name="LiveModeMenuItem" Header="Live mode" IsCheckable="True" Click="LiveModeMenu_Click" />
+                <MenuItem x:Name="AlwaysOnTopMenuItem" Header="Always on top" IsCheckable="True" Click="AlwaysOnTopMenu_Click" />
+            </MenuItem>
+            <MenuItem x:Name="HelpMenu" Header="Help">
+                <MenuItem x:Name="CheckUpdatesMenuItem" Header="Check for updates…" Click="CheckUpdates_Click" />
+                <Separator />
+                <MenuItem x:Name="AboutMenuItem" Header="About FluentScope…" Click="About_Click" />
             </MenuItem>
         </Menu>
 
@@ -65,7 +79,7 @@
                 <RowDefinition Height="*" MinHeight="100" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0" Text="Connected devices" FontWeight="SemiBold" Margin="12,6,10,2" />
+            <TextBlock Grid.Row="0" x:Name="DevicesLabel" Text="Connected devices" FontWeight="SemiBold" Margin="12,6,10,2" />
 
             <DataGrid Grid.Row="1" x:Name="DevicesGrid"
                       PreviewMouseLeftButtonUp="CopyRow_Click"
@@ -85,7 +99,7 @@
                 </DataGrid.Columns>
             </DataGrid>
 
-            <TextBlock Grid.Row="2" Text="Event log (live mode)" FontWeight="SemiBold" Margin="12,10,10,2" />
+            <TextBlock Grid.Row="2" x:Name="EventsLabel" Text="Event log (live mode)" FontWeight="SemiBold" Margin="12,10,10,2" />
 
             <DataGrid Grid.Row="3" x:Name="EventsGrid"
                       PreviewMouseLeftButtonUp="CopyRow_Click"

@@ -9,12 +9,12 @@
     <StackPanel Margin="16">
         <TextBlock Text="FluentScope" FontSize="22" FontWeight="Bold" />
         <TextBlock x:Name="VersionText" Margin="0,2,0,10" Foreground="#555" />
-        <TextBlock TextWrapping="Wrap"
+        <TextBlock x:Name="AboutDescText" TextWrapping="Wrap"
                    Text="Shows at which speed and USB standard the machine's USB devices are connected, with a live mode that detects connections and disconnections." />
-        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Foreground="#555"
+        <TextBlock x:Name="AboutTechText" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="#555"
                    Text="Microsoft usbview-style enumeration (SetupAPI + IOCTLs on hubs), zero NuGet dependencies." />
-        <TextBlock Margin="0,12,0,0" FontWeight="SemiBold" Text="Sviluppato da Francesco Ferrara" />
-        <TextBlock Foreground="#555" Text="Tecnico del Computer — Demonte (CN) · P.IVA 03371270046" />
+        <TextBlock x:Name="AboutDevText" Margin="0,12,0,0" FontWeight="SemiBold" Text="Sviluppato da Francesco Ferrara" />
+        <TextBlock x:Name="AboutRoleText" Foreground="#555" Text="Tecnico del Computer — Demonte (CN) · P.IVA 03371270046" />
         <TextBlock Margin="0,2,0,0">
             <Hyperlink NavigateUri="https://www.elenafrancesco.org" RequestNavigate="SiteLink_Navigate">www.elenafrancesco.org</Hyperlink>
         </TextBlock>
